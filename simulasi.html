@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Penjadwalan Proses</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        h1 { color: #333; text-align: center; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }
+        th { background-color: #f2f2f2; }
+        button { background-color: #4CAF50; color: white; padding: 10px 20px; border: none; cursor: pointer; margin: 10px; }
+        button:hover { background-color: #45a049; }
+        #gantt { margin-top: 20px; }
+        .process { display: inline-block; padding: 5px; margin: 2px; background-color: #2196F3; color: white; border-radius: 4px; }
+        #results { margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Simulasi Penjadwalan Proses</h1>
+        <p>Masukkan data proses (maksimal 4 proses). Pilih algoritma dan klik "Simulasi".</p>
+        
+        <table id="processTable">
+            <thead>
+                <tr>
+                    <th>Proses</th>
+                    <th>Arrival Time</th>
+                    <th>Burst Time</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>P1</td>
+                    <td><input type="number" id="at1" value="0"></td>
+                    <td><input type="number" id="bt1" value="5"></td>
+                </tr>
+                <tr>
+                    <td>P2</td>
+                    <td><input type="number" id="at2" value="1"></td>
+                    <td><input type="number" id="bt2" value="3"></td>
+                </tr>
+                <tr>
+                    <td>P3</td>
+                    <td><input type="number" id="at3" value="2"></td>
+                    <td><input type="number" id="bt3" value="8"></td>
+                </tr>
+                <tr>
+                    <td>P4</td>
+                    <td><input type="number" id="at4" value="3"></td>
+                    <td><input type="number" id="bt4" value="6"></td>
+                </tr>
+            </tbody>
+        </table>
+        
+        <label for="algorithm">Pilih Algoritma:</label>
+        <select id="algorithm">
+            <option value="fcfs">FCFS</option>
+            <option value="sjf">SJF</option>
+            <option value="rr">Round Robin (Time Quantum: 2)</option>
+        </select>
+        
+        <button onclick="simulate()">Simulasi</button>
+        
+        <div id="gantt">
+            <h3>Gantt Chart:</h3>
+            <div id="chart"></div>
+        </div>
+        
+        <div id="results">
+            <h3>Hasil:</h3>
+            <p id="output"></p>
+        </div>
+    </div>
+
+    <script>
+        function simulate() {
+            const processes = [];
+            for (let i = 1; i <= 4; i++) {
+                const at = parseInt(document.getElementById(`at${i}`).value);
+                const bt = parseInt(document.getElementById(`bt${i}`).value);
+                processes.push({ name: `P${i}`, at, bt, remaining: bt, ct: 0, tat: 0, wt: 0 });
+            }
+            
+            const algo = document.getElementById('algorithm').value;
+            let result = '';
+            let chart = '';
+            
+            if (algo === 'fcfs') {
+                result = fcfs(processes);
+                chart = generateChart(processes);
+            } else if (algo === 'sjf') {
+                result = sjf(processes);
+                chart = generateChart(processes);
+            } else if (algo === 'rr') {
+                result = rr(processes, 2);
+                chart = generateChart(processes);
+            }
+            
+            document.getElementById('output').innerHTML = result;
+            document.getElementById('chart').innerHTML = chart;
+        }
+        
+        function fcfs(processes) {
+            processes.sort((a, b) => a.at - b.at);
+            let time = 0;
+            let totalWt = 0;
+            processes.forEach(p => {
+                if (time < p.at) time = p.at;
+                p.ct = time + p.bt;
+                p.tat = p.ct - p.at;
+                p.wt = p.tat - p.bt;
+                totalWt += p.wt;
+                time = p.ct;
+            });
+            return `Rata-rata Waiting Time: ${(totalWt / processes.length).toFixed(2)}<br>` + processes.map(p => `${p.name}: WT=${p.wt}, TAT=${p.tat}`).join('<br>');
+        }
+        
+        function sjf(processes) {
+            let time = 0, completed = 0, totalWt = 0;
+            const queue = [];
+            while (completed < processes.length) {
+                processes.forEach(p => { if (p.at <= time && !p.ct) queue.push(p); });
+                queue.sort((a, b) => a.bt - b.bt);
+                if (queue.length) {
+                    const p = queue.shift();
+                    p.ct = time + p.bt;
+                    p.tat = p.ct - p.at;
+                    p.wt = p.tat - p.bt;
+                    totalWt += p.wt;
+                    time = p.ct;
+                    completed++;
+                } else time++;
+            }
+            return `Rata-rata Waiting Time: ${(totalWt / processes.length).toFixed(2)}<br>` + processes.map(p => `${p.name}: WT=${p.wt}, TAT=${p.tat}`).join('<br>');
+        }
+        
+        function rr(processes, quantum) {
+            let time = 0, totalWt = 0, queue = [...processes].sort((a, b) => a.at - b.at);
+            while (queue.length) {
+                const p = queue.shift();
+                if (p.at > time) time = p.at;
+                const exec = Math.min(p.remaining, quantum);
+                time += exec;
+                p.remaining -= exec;
+                if (p.remaining > 0) queue.push(p);
+                else {
+                    p.ct = time;
+                    p.tat = p.ct - p.at;
+                    p.wt = p.tat - p.bt;
+                    totalWt += p.wt;
+                }
+            }
+            return `Rata-rata Waiting Time: ${(totalWt / processes.length).toFixed(2)}<br>` + processes.map(p => `${p.name}: WT=${p.wt}, TAT=${p.tat}`).join('<br>');
+        }
+        
+        function generateChart(processes) {
+            let chart = '';
+            processes.forEach(p => {
+                chart += `<div class="process">${p.name} (${p.ct - p.bt}-${p.ct})</div>`;
+            });
+            return chart;
+        }
+    </script>
+</body>
+</html>
